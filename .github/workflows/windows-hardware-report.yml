@@ -1,0 +1,55 @@
+name: Windows Hardware Report
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    name: Inspect hosted Windows runner
+    runs-on: windows-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Collect hardware information
+        shell: pwsh
+        run: |
+          Write-Output "=== OPERATING SYSTEM ==="
+          Get-CimInstance Win32_OperatingSystem |
+            Select-Object Caption, Version, OSArchitecture |
+            Format-List
+
+          Write-Output "`n=== PROCESSOR ==="
+          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+          Write-Output "Model: $($cpu.Name)"
+          Write-Output "Physical cores: $($cpu.NumberOfCores)"
+          Write-Output "Logical processors: $($cpu.NumberOfLogicalProcessors)"
+          Write-Output "Max clock speed (MHz): $($cpu.MaxClockSpeed)"
+
+          Write-Output "`n=== MEMORY ==="
+          $computer = Get-CimInstance Win32_ComputerSystem
+          Write-Output ("Installed RAM: {0:N2} GB" -f ($computer.TotalPhysicalMemory / 1GB))
+
+          Write-Output "`n=== SYSTEM DRIVE ==="
+          $drive = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+          if ($null -ne $drive) {
+            Write-Output ("Total: {0:N2} GB" -f ($drive.Size / 1GB))
+            Write-Output ("Free:  {0:N2} GB" -f ($drive.FreeSpace / 1GB))
+          } else {
+            Write-Output "C: drive information unavailable."
+          }
+
+          Write-Output "`n=== GRAPHICS ADAPTERS ==="
+          $gpus = Get-CimInstance Win32_VideoController
+          if ($gpus) {
+            $gpus | Select-Object Name, DriverVersion, AdapterRAM |
+              Format-Table -AutoSize
+          } else {
+            Write-Output "No graphics adapter reported."
+          }
+
+          Write-Output "`n=== RUNTIME DETAILS ==="
+          Write-Output "Runner OS: $env:RUNNER_OS"
+          Write-Output "Runner architecture: $env:PROCESSOR_ARCHITECTURE"
